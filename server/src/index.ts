@@ -12,11 +12,17 @@ app.set('trust proxy', 1)
 
 app.use(helmet())
 
+// CORS configuration
+const allowedOrigins = [
+  'http://localhost:5173',
+  'http://localhost:5174',
+]
+
 app.use(
   cors({
-    origin: config.CLIENT_ORIGIN,
-    methods: ['GET', 'POST'],
-    allowedHeaders: ['Content-Type'],
+    origin: allowedOrigins,
+    methods: ['GET', 'POST', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
     maxAge: 600,
   })
 )
@@ -32,31 +38,40 @@ app.use(
 
 app.use(express.json({ limit: '10kb' }))
 
+// Health check
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok' })
 })
 
+// Inquiry routes
 app.use('/api/inquiries', inquiriesRouter)
 
+// 404 handler
 app.use((_req, res) => {
   res.status(404).json({ error: 'Not found' })
 })
 
-app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-  const status =
-    typeof err === 'object' && err !== null && typeof (err as { status?: unknown }).status === 'number'
-      ? (err as { status: number }).status
-      : 500
+// Error handler
+app.use(
+  (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    const status =
+      typeof err === 'object' &&
+      err !== null &&
+      typeof (err as { status?: unknown }).status === 'number'
+        ? (err as { status: number }).status
+        : 500
 
-  if (status >= 400 && status < 500) {
-    res.status(status).json({ error: 'Invalid request' })
-    return
+    if (status >= 400 && status < 500) {
+      res.status(status).json({ error: 'Invalid request' })
+      return
+    }
+
+    console.error('Unexpected server error')
+    res.status(500).json({ error: 'Server error' })
   }
+)
 
-  console.error('Unexpected server error')
-  res.status(500).json({ error: 'Server error' })
-})
-
+// Start server
 app.listen(config.PORT, () => {
   console.log(`Server running on http://localhost:${config.PORT}`)
 })
