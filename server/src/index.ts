@@ -12,16 +12,28 @@ app.set('trust proxy', 1)
 
 app.use(helmet())
 
-// CORS configuration
+// BAZZY-STRUCTURES backend URL
+const API_URL = 'https://bazzy-structures.onrender.com'
+
+// Allowed frontend origins
 const allowedOrigins = [
   'http://localhost:5173',
   'http://localhost:5174',
-  'https://bazzy-structures-web.vercel.app/',
 ]
 
 app.use(
   cors({
-    origin: allowedOrigins,
+    origin: (origin, callback) => {
+      if (
+        !origin ||
+        allowedOrigins.includes(origin) ||
+        /^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(origin)
+      ) {
+        callback(null, true)
+      } else {
+        callback(new Error('Origin not allowed by CORS'))
+      }
+    },
     methods: ['GET', 'POST', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
     maxAge: 600,
@@ -72,7 +84,7 @@ app.use(
   }
 )
 
-// Start server
-app.listen(config.PORT, () => {
-  console.log(`Server running on http://localhost:${config.PORT}`)
+// Start server using Render's assigned port
+app.listen(config.PORT, '0.0.0.0', () => {
+  console.log(`Server running on port ${config.PORT}`)
 })
