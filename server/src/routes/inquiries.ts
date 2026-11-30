@@ -1,6 +1,5 @@
 import { Router } from 'express'
 import rateLimit from 'express-rate-limit'
-import { Resend } from 'resend'
 import pool from '../db'
 import { inquirySchema } from '../validation'
 
@@ -16,9 +15,6 @@ const inquiryLimiter = rateLimit({
     message: 'Too many requests. Please try again later.',
   },
 })
-
-// Resend email client (sends over HTTPS, works on Render free plan)
-const resend = new Resend(process.env.RESEND_API_KEY)
 
 // Escape HTML
 function escapeHtml(value: string) {
@@ -46,18 +42,14 @@ router.post('/', inquiryLimiter, async (req, res) => {
       })
     }
 
-    const {
-      name,
-      email,
-      phone,
-      projectType,
-      message,
-    } = result.data
+    const { name, email, phone, projectType, message } = result.data
 
     // Check required email settings
     const receiver = process.env.QUOTE_RECEIVER
+    const apiKey = process.env.BREVO_API_KEY
+    const senderEmail = process.env.BREVO_SENDER_EMAIL
 
-    if (!process.env.RESEND_API_KEY || !receiver) {
+    if (!apiKey || !senderEmail || !receiver) {
       console.error('Missing email environment variables')
       return res.status(500).json({
         message: 'Email configuration is incomplete.',
@@ -77,15 +69,20 @@ router.post('/', inquiryLimiter, async (req, res) => {
       message: 'Thank you. We will contact you soon.',
     })
 
-    // Send email in the background
-    void resend.emails
-      .send({
-        from: 'BAZZY-STRUCTURES <onboarding@resend.dev>',
-        to: receiver,
-        replyTo: email,
+    // Send email in the background using Brevo's HTTPS API
+    void fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': apiKey,
+        'Content-Type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { name: 'BAZZY-STRUCTURES', email: senderEmail },
+        to: [{ email: receiver }],
+        replyTo: { email, name },
         subject: 'New Quote Request - BAZZY-STRUCTURES',
-        text: `
-New enquiry received.
+        textContent: `New enquiry received.
 
 Name: ${name}
 Email: ${email}
@@ -93,9 +90,8 @@ Phone: ${phone}
 Project Type: ${projectType}
 
 Message:
-${message}
-        `,
-        html: `
+${message}`,
+        htmlContent: `
           <h2>New BAZZY-STRUCTURES Enquiry</h2>
           <p><strong>Name:</strong> ${escapeHtml(name)}</p>
           <p><strong>Email:</strong> ${escapeHtml(email)}</p>
@@ -104,12 +100,14 @@ ${message}
           <p><strong>Message:</strong></p>
           <p>${escapeHtml(message).replace(/\n/g, '<br>')}</p>
         `,
-      })
-      .then(({ error }) => {
-        if (error) {
-          console.error('Failed to send inquiry email:', error)
-        } else {
+      }),
+    })
+      .then(async (response) => {
+        if (response.ok) {
           console.log('Inquiry email sent successfully to:', receiver)
+        } else {
+          const details = await response.text()
+          console.error('Failed to send inquiry email:', response.status, details)
         }
       })
       .catch((emailError) => {
