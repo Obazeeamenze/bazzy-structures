@@ -3,7 +3,6 @@ import cors from 'cors'
 import helmet from 'helmet'
 import rateLimit from 'express-rate-limit'
 import { config } from './config'
-import inquiriesRouter from './routes/inquiries'
 
 const app = express()
 
@@ -55,7 +54,6 @@ app.get('/api/health', (_req, res) => {
 })
 
 // Inquiry routes
-app.use('/api/inquiries', inquiriesRouter)
 
 // 404 handler
 app.use((_req, res) => {
