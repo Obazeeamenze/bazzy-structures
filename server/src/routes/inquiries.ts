@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import rateLimit from 'express-rate-limit'
-import nodemailer from 'nodemailer'
+import { Resend } from 'resend'
 import pool from '../db'
 import { inquirySchema } from '../validation'
 
@@ -17,19 +17,8 @@ const inquiryLimiter = rateLimit({
   },
 })
 
-// Gmail transporter
-const transporter = nodemailer.createTransport({
-  service: 'gmail',
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS,
-  },
-})
-
-// Check Gmail connection
-transporter.verify()
-  .then(() => console.log('Gmail connection successful'))
-  .catch((error) => console.error('Gmail connection failed:', error))
+// Resend email client (sends over HTTPS, works on Render free plan)
+const resend = new Resend(process.env.RESEND_API_KEY)
 
 // Escape HTML
 function escapeHtml(value: string) {
@@ -68,7 +57,7 @@ router.post('/', inquiryLimiter, async (req, res) => {
     // Check required email settings
     const receiver = process.env.QUOTE_RECEIVER
 
-    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS || !receiver) {
+    if (!process.env.RESEND_API_KEY || !receiver) {
       console.error('Missing email environment variables')
       return res.status(500).json({
         message: 'Email configuration is incomplete.',
@@ -89,12 +78,13 @@ router.post('/', inquiryLimiter, async (req, res) => {
     })
 
     // Send email in the background
-    void transporter.sendMail({
-      from: `"BAZZY-STRUCTURES" <${process.env.EMAIL_USER}>`,
-      to: receiver,
-      replyTo: email,
-      subject: 'New Quote Request - BAZZY-STRUCTURES',
-      text: `
+    void resend.emails
+      .send({
+        from: 'BAZZY-STRUCTURES <onboarding@resend.dev>',
+        to: receiver,
+        replyTo: email,
+        subject: 'New Quote Request - BAZZY-STRUCTURES',
+        text: `
 New enquiry received.
 
 Name: ${name}
@@ -104,24 +94,27 @@ Project Type: ${projectType}
 
 Message:
 ${message}
-      `,
-      html: `
-        <h2>New BAZZY-STRUCTURES Enquiry</h2>
-        <p><strong>Name:</strong> ${escapeHtml(name)}</p>
-        <p><strong>Email:</strong> ${escapeHtml(email)}</p>
-        <p><strong>Phone:</strong> ${escapeHtml(phone)}</p>
-        <p><strong>Project Type:</strong> ${escapeHtml(projectType)}</p>
-        <p><strong>Message:</strong></p>
-        <p>${escapeHtml(message).replace(/\n/g, '<br>')}</p>
-      `,
-    })
-      .then(() => {
-        console.log('Inquiry email sent successfully to:', receiver)
+        `,
+        html: `
+          <h2>New BAZZY-STRUCTURES Enquiry</h2>
+          <p><strong>Name:</strong> ${escapeHtml(name)}</p>
+          <p><strong>Email:</strong> ${escapeHtml(email)}</p>
+          <p><strong>Phone:</strong> ${escapeHtml(phone)}</p>
+          <p><strong>Project Type:</strong> ${escapeHtml(projectType)}</p>
+          <p><strong>Message:</strong></p>
+          <p>${escapeHtml(message).replace(/\n/g, '<br>')}</p>
+        `,
+      })
+      .then(({ error }) => {
+        if (error) {
+          console.error('Failed to send inquiry email:', error)
+        } else {
+          console.log('Inquiry email sent successfully to:', receiver)
+        }
       })
       .catch((emailError) => {
         console.error('Failed to send inquiry email:', emailError)
       })
-
   } catch (error) {
     console.error('Failed to save inquiry:', error)
 
