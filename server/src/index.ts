@@ -12,9 +12,6 @@ app.set('trust proxy', 1)
 
 app.use(helmet())
 
-// BAZZY-STRUCTURES backend URL
-const API_URL = 'https://bazzy-structures.onrender.com'
-
 // Allowed frontend origins
 const allowedOrigins = [
   'http://localhost:5173',
