@@ -1,11 +1,11 @@
 import { Router } from 'express'
 import rateLimit from 'express-rate-limit'
+import nodemailer from 'nodemailer'
 import pool from '../db'
 import { inquirySchema } from '../validation'
 
 const router = Router()
 
-// Limit submissions to 5 every 15 minutes
 const inquiryLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 5,
@@ -16,7 +16,18 @@ const inquiryLimiter = rateLimit({
   },
 })
 
-// Escape HTML
+// Gmail transporter
+const transporter = nodemailer.createTransport({
+  host: 'smtp.gmail.com',
+  port: 465,
+  secure: true,
+  connectionTimeout: 15000,
+  auth: {
+    user: process.env.EMAIL_USER,
+    pass: process.env.EMAIL_PASS,
+  },
+})
+
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (char) => {
     const entities: Record<string, string> = {
@@ -30,7 +41,6 @@ function escapeHtml(value: string) {
   })
 }
 
-// Submit enquiry
 router.post('/', inquiryLimiter, async (req, res) => {
   try {
     const result = inquirySchema.safeParse(req.body)
@@ -44,19 +54,15 @@ router.post('/', inquiryLimiter, async (req, res) => {
 
     const { name, email, phone, projectType, message } = result.data
 
-    // Check required email settings
     const receiver = process.env.QUOTE_RECEIVER
-    const apiKey = process.env.BREVO_API_KEY
-    const senderEmail = process.env.BREVO_SENDER_EMAIL
 
-    if (!apiKey || !senderEmail || !receiver) {
+    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS || !receiver) {
       console.error('Missing email environment variables')
       return res.status(500).json({
         message: 'Email configuration is incomplete.',
       })
     }
 
-    // Save enquiry in Neon database
     await pool.query(
       `INSERT INTO inquiries
        (name, email, phone, project_type, message)
@@ -64,25 +70,17 @@ router.post('/', inquiryLimiter, async (req, res) => {
       [name, email, phone, projectType, message]
     )
 
-    // Respond immediately after database save
     res.status(201).json({
       message: 'Thank you. We will contact you soon.',
     })
 
-    // Send email in the background using Brevo's HTTPS API
-    void fetch('https://api.brevo.com/v3/smtp/email', {
-      method: 'POST',
-      headers: {
-        'api-key': apiKey,
-        'Content-Type': 'application/json',
-        accept: 'application/json',
-      },
-      body: JSON.stringify({
-        sender: { name: 'BAZZY-STRUCTURES', email: senderEmail },
-        to: [{ email: receiver }],
-        replyTo: { email, name },
+    void transporter
+      .sendMail({
+        from: `"BAZZY-STRUCTURES" <${process.env.EMAIL_USER}>`,
+        to: receiver,
+        replyTo: email,
         subject: 'New Quote Request - BAZZY-STRUCTURES',
-        textContent: `New enquiry received.
+        text: `New enquiry received.
 
 Name: ${name}
 Email: ${email}
@@ -91,7 +89,7 @@ Project Type: ${projectType}
 
 Message:
 ${message}`,
-        htmlContent: `
+        html: `
           <h2>New BAZZY-STRUCTURES Enquiry</h2>
           <p><strong>Name:</strong> ${escapeHtml(name)}</p>
           <p><strong>Email:</strong> ${escapeHtml(email)}</p>
@@ -100,19 +98,11 @@ ${message}`,
           <p><strong>Message:</strong></p>
           <p>${escapeHtml(message).replace(/\n/g, '<br>')}</p>
         `,
-      }),
-    })
-      .then(async (response) => {
-        if (response.ok) {
-          console.log('Inquiry email sent successfully to:', receiver)
-        } else {
-          const details = await response.text()
-          console.error('Failed to send inquiry email:', response.status, details)
-        }
       })
-      .catch((emailError) => {
+      .then(() => console.log('Inquiry email sent successfully to:', receiver))
+      .catch((emailError) =>
         console.error('Failed to send inquiry email:', emailError)
-      })
+      )
   } catch (error) {
     console.error('Failed to save inquiry:', error)
 
