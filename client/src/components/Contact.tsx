@@ -1,4 +1,4 @@
-const WHATSAPP_NUMBER = '+234 814 206 9997'
+const WHATSAPP_NUMBER = 'https://wa.me/2348142069997'
 const FACEBOOK_URL = 'https://www.facebook.com/sammyda.prince.1'
 const TWITTER_URL ='https://x.com/samuelobazee1'
 
