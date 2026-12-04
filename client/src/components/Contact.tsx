@@ -3,7 +3,7 @@ const FACEBOOK_URL = 'https://www.facebook.com/sammyda.prince.1'
 const TWITTER_URL ='https://x.com/samuelobazee1'
 
 const whatsappLink = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
-  'Hello BAZZY-STRUCTURES, I would like a free quote.'
+  'Hello BAZZY-STRUCTURES, Start Your Project With Us Today!'
 )}`
 
 const linkClass =
@@ -26,7 +26,7 @@ function Contact() {
             Contact
           </p>
           <h2 className="mt-5 text-3xl font-black leading-tight text-ink md:text-4xl">
-            Get a Free Quote
+            Start Your Project With Us Today!
           </h2>
           <p className="mt-4 text-body">
             Message us on any of the platforms below and we will respond as soon as possible.
